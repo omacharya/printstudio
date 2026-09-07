@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Designer Studio — Admin Panel</title>
+<link rel="stylesheet" href="admin.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%2317324d'/><path d='M14 46V18h7l11 16V18h7v28h-7L21 30v16z' fill='%23fff'/></svg>">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M5 19V5l9 10V5h4v14h-4L8 10v9z" fill="#fff"/></svg>
+    </span>
+    <span><b>NaviBuTech</b><small>Designer Studio · Admin</small></span>
+  </div>
+
+  <div class="scope">
+    <label for="scopeSelect">Settings apply to</label>
+    <select id="scopeSelect"></select>
+  </div>
+
+  <div class="spacer"></div>
+
+  <span class="state" id="stateChip">Loading…</span>
+  <button class="btn ghost" id="btnDiscard" title="Throw away unpublished changes">Discard changes</button>
+  <button class="btn" id="btnOpenStudio">Open Studio ↗</button>
+  <button class="btn primary" id="btnPublish">Publish</button>
+</header>
+
+<div class="shell">
+
+  <nav class="sidenav" aria-label="Admin sections">
+    <p class="navhead">Studio configuration</p>
+    <button data-section="general"   class="active">General settings</button>
+    <button data-section="canvas">Canvas &amp; zoom</button>
+    <button data-section="toppanel">Top panel</button>
+    <button data-section="leftpanel">Left panel</button>
+
+    <p class="navhead">Appearance</p>
+    <button data-section="themes">Themes</button>
+    <button data-section="palettes">Colour palettes</button>
+    <button data-section="fonts">Fonts</button>
+
+    <p class="navhead">Content</p>
+    <button data-section="labels">Language text references</button>
+    <button data-section="layouts">Page-wise layouts</button>
+    <button data-section="products">Products</button>
+
+    <div class="navfoot">
+      <p id="publishedAt">Never published</p>
+      <button class="linkbtn" id="btnReset">Reset all settings</button>
+    </div>
+  </nav>
+
+  <main class="content" id="content" aria-live="polite"></main>
+
+  <aside class="preview" id="preview">
+    <div class="preview-head">
+      <div>
+        <b>Live preview</b>
+        <small id="previewNote">Reflects your unpublished draft</small>
+      </div>
+      <button class="linkbtn" id="btnTogglePreview" aria-expanded="true">Hide</button>
+    </div>
+    <div class="preview-frame">
+      <iframe id="previewFrame" data-studio-preview src="index.html?preview=1"
+              title="Designer Studio live preview" loading="lazy"></iframe>
+    </div>
+    <p class="preview-foot">
+      The customer's studio shows the <b>published</b> settings.
+      This pane shows the draft you are editing.
+    </p>
+  </aside>
+
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="data.js"></script>
+<script src="config.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
