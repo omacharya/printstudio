@@ -617,9 +617,70 @@ function applyTemplate(doc, tpl) {
   const pw = doc.printW, ph = doc.printH;
   doc.sides = doc.product.sides.map((_, i) => {
     const src = tpl.sides[Math.min(i, tpl.sides.length - 1)];
-    return { bg: src.bg, objects: src.objects.map(t => templateObject(t, pw, ph)) };
+    return {
+      bg: src.bg,
+      objects: src.objects.map(t => {
+        const o = templateObject(t, pw, ph);
+        if (!o) return null;
+        if (t.rot) o.rot = t.rot;
+        if (t.opacity != null) o.opacity = t.opacity;
+        return o;
+      }).filter(Boolean)
+    };
   });
   doc.activeSide = 0;
+}
+
+/* -------------------------------------------------------------------------
+   The inverse: turn a finished design into a reusable template.
+   Coordinates become fractions of the print area, so the same template can be
+   applied to a differently sized product later.
+   ------------------------------------------------------------------------- */
+function designToTemplate(doc) {
+  const pw = doc.printW, ph = doc.printH;
+  const clipFor = src => {
+    const hit = CLIPART.find(c => svgToDataURL(c.svg) === src);
+    return hit ? hit.id : null;
+  };
+
+  const convert = o => {
+    const base = { rot: o.rot || 0, opacity: o.opacity == null ? 1 : o.opacity };
+    if (o.type === 'text') {
+      const size = o.size / ph;
+      return { ...base, type: 'text', text: o.text, font: o.font, fill: o.fill,
+        align: o.align, size,
+        spacing: o.size ? (o.spacing || 0) / (o.size * 0.06) : 0,
+        x: o.align === 'center' ? (o.x + o.w / 2) / pw
+         : o.align === 'right'  ? (o.x + o.w) / pw
+         :                        o.x / pw,
+        y: o.y / ph };
+    }
+    if (o.type === 'rect')
+      return { ...base, type: 'rect', x: o.x / pw, y: o.y / ph, w: o.w / pw, h: o.h / ph,
+        fill: o.fill, stroke: o.stroke || null, sw: (o.strokeW || 0) / ph };
+    if (o.type === 'circle')
+      return { ...base, type: 'circle', x: (o.x + o.w / 2) / pw, y: (o.y + o.h / 2) / ph,
+        r: (o.w / 2) / Math.min(pw, ph), fill: o.fill,
+        stroke: o.stroke || null, sw: (o.strokeW || 0) / ph };
+    if (o.type === 'line')
+      return { ...base, type: 'line', x: o.x / pw, y: (o.y + o.h / 2) / ph,
+        w: o.w / pw, stroke: o.stroke, sw: (o.strokeW || 4) / ph };
+    if (o.type === 'image') {
+      const clip = clipFor(o.src);
+      if (clip) return { ...base, type: 'clip', clip, x: o.x / pw, y: o.y / ph, w: o.w / pw };
+      return { ...base, type: 'image', src: o.src, name: o.name,
+        x: o.x / pw, y: o.y / ph, w: o.w / pw, h: o.h / ph,
+        round: (o.round || 0) / ph, naturalW: o.naturalW, naturalH: o.naturalH };
+    }
+    return null;
+  };
+
+  return {
+    sides: doc.sides.map(side => ({
+      bg: side.bg,
+      objects: side.objects.filter(o => o.visible !== false).map(convert).filter(Boolean)
+    }))
+  };
 }
 
 function templateObject(t, pw, ph) {
@@ -670,6 +731,15 @@ function templateObject(t, pw, ph) {
       const w = t.w * pw;
       return makeImage(svgToDataURL(c.svg), {
         x: t.x * pw, y: t.y * ph, w, h: w, name: c.name, naturalW: 512, naturalH: 512
+      });
+    }
+    /* A template authored in the studio can hold any placed image, not only
+       library clipart, so carry the source through. */
+    case 'image': {
+      return makeImage(t.src, {
+        x: t.x * pw, y: t.y * ph, w: t.w * pw, h: t.h * ph,
+        name: t.name || 'Image', round: (t.round || 0) * ph,
+        naturalW: t.naturalW || 1024, naturalH: t.naturalH || 1024
       });
     }
   }

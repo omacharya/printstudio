@@ -327,106 +327,149 @@
     templates: () => {
       const c = cfg();
       const users = c.users;
-      const uname = id => (users.find(u => u.id === id) || {}).name || '—';
-      const filt = ui.tplFilter || 'all';
-      const list = c.templates.filter(t =>
-        filt === 'all' ? true :
-        filt === 'user' ? t.source === 'user' :
-        filt === 'shared' ? t.visibility !== 'all' :
-        t.productId === filt);
+      const uname = id => (users.find(u => u.id === id) || {}).name || 'someone';
+      const f = ui.tpl || (ui.tpl = { q: '', product: 'all', origin: 'all', audience: 'all',
+                                      state: 'all', view: 'grid' });
 
-      const audience = t =>
-        t.visibility === 'all' ? '<span class="badge live">Everyone</span>' :
-        t.visibility === 'private'
+      const match = t => {
+        if (f.q && !(`${t.name} ${t.type} ${productName(t.productId)}`)
+            .toLowerCase().includes(f.q.toLowerCase())) return false;
+        if (f.product !== 'all' && t.productId !== f.product) return false;
+        if (f.origin !== 'all' && t.source !== f.origin) return false;
+        if (f.audience !== 'all') { const want = f.audience === 'everyone' ? 'all' : f.audience; if (t.visibility !== want) return false; }
+        if (f.state === 'live' && !t.enabled) return false;
+        if (f.state === 'hidden' && t.enabled) return false;
+        return true;
+      };
+      const list = c.templates.filter(match);
+
+      const audienceLabel = t =>
+        t.visibility === 'all' ? '<span class="badge live">Everyone</span>'
+        : t.visibility === 'private'
           ? `<span class="badge">Private · ${esc(uname(t.ownerUserId))}</span>`
-          : `<span class="badge draft">${(t.sharedWith || []).length} user${
+          : `<span class="badge draft">${(t.sharedWith || []).length || 'No'} user${
               (t.sharedWith || []).length === 1 ? '' : 's'}</span>`;
+
+      /* the sharing drawer, shared by both views */
+      const sharing = t => ui.sharing !== t.id ? '' : `
+        <div class="share-panel">
+          <b>Who can use “${esc(t.name)}”?</b>
+          <div class="share-modes">
+            ${[['all', 'Everyone'], ['users', 'Chosen users'], ['private', 'Private']]
+              .map(([v, lbl]) => `<label><input type="radio" name="vis-${t.id}"
+                data-tpl-vis="${t.id}" value="${v}" ${t.visibility === v ? 'checked' : ''}> ${lbl}</label>`).join('')}
+          </div>
+          ${t.visibility === 'users' ? `
+            <div class="userpick" data-userpick="${t.id}">
+              <div class="userpick-chips">
+                ${(t.sharedWith || []).map(id => `<span class="userchip">${esc(uname(id))}
+                  <button data-tpl-unshare="${t.id}" data-user="${id}"
+                    aria-label="Remove ${esc(uname(id))}">×</button></span>`).join('')
+                  || '<small class="empty-inline">Nobody yet — search below.</small>'}
+              </div>
+              <input type="text" class="userpick-input" data-usersearch="${t.id}"
+                     placeholder="Search users by name, email or group…"
+                     autocomplete="off" aria-label="Search users to share with">
+              <div class="userpick-results" data-userresults="${t.id}" hidden></div>
+            </div>` : ''}
+          <div class="share-done"><button class="btn-sm solid" data-tpl-share-done="${t.id}">Done</button></div>
+        </div>`;
+
+      const actions = t => `
+        <button class="btn-sm" data-tpl-edit="${t.id}">Edit design</button>
+        <button class="btn-sm" data-tpl-share="${t.id}">Sharing</button>
+        <button class="btn-sm" data-tpl-duplicate="${t.id}">Duplicate</button>
+        ${t.source !== 'system' ? `<button class="btn-sm danger" data-tpl-delete="${t.id}">Delete</button>` : ''}`;
+
+      const card = t => `
+        <figure class="tplcard ${t.enabled ? '' : 'is-hidden'}">
+          <div class="tplcard-art" data-thumb="${t.id}" role="img"
+               aria-label="Design preview of ${esc(t.name)}"></div>
+          <figcaption>
+            <div class="tplcard-title">
+              <b>${esc(t.name)}</b>
+              <label class="switch" title="${t.enabled ? 'Visible to customers' : 'Hidden'}">
+                <input type="checkbox" data-tpl-enabled="${t.id}" ${t.enabled ? 'checked' : ''}
+                  aria-label="Available: ${esc(t.name)}"><span></span></label>
+            </div>
+            <p class="tplcard-meta">${esc(productName(t.productId))} · ${esc(t.source)}</p>
+            <p class="tplcard-aud">${audienceLabel(t)}</p>
+            <div class="tplcard-actions">${actions(t)}</div>
+          </figcaption>
+          ${sharing(t)}
+        </figure>`;
+
+      const row = t => `
+        <tr class="${t.enabled ? '' : 'row-muted'}">
+          <td style="width:104px"><div class="tplthumb" data-thumb="${t.id}" role="img"
+                aria-label="Design preview of ${esc(t.name)}"></div></td>
+          <td><b>${esc(t.name)}</b><small>${esc(t.type)}${
+            t.ownerUserId ? ' · by ' + esc(uname(t.ownerUserId)) : ''}</small></td>
+          <td>${esc(productName(t.productId))}</td>
+          <td><span class="badge ${t.source === 'user' ? 'draft' : ''}">${esc(t.source)}</span></td>
+          <td>${audienceLabel(t)}</td>
+          <td><label class="switch"><input type="checkbox" data-tpl-enabled="${t.id}"
+            ${t.enabled ? 'checked' : ''} aria-label="Available: ${esc(t.name)}"><span></span></label></td>
+          <td style="text-align:right;white-space:nowrap">${actions(t)}</td>
+        </tr>
+        ${ui.sharing === t.id ? `<tr><td colspan="7" style="background:var(--steel-50)">${sharing(t)}</td></tr>` : ''}`;
+
+      const sel = (key, opts) => `<select data-tplfilter="${key}" aria-label="Filter by ${key}">
+        ${opts.map(([v, l]) => `<option value="${v}" ${f[key] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+      </select>`;
 
       return `
       <div class="card">
         <div class="card-head">
           <div><h2>Template library</h2>
-            <p>Everything a customer can start from, plus the designs they have saved themselves.</p></div>
-          <div style="display:flex;gap:6px;align-items:center">
-            <select id="tplFilter" aria-label="Filter templates">
-              <option value="all" ${filt === 'all' ? 'selected' : ''}>All templates</option>
-              <option value="user" ${filt === 'user' ? 'selected' : ''}>Made by users</option>
-              <option value="shared" ${filt === 'shared' ? 'selected' : ''}>Restricted sharing</option>
-              ${PRODUCTS.map(p => `<option value="${p.id}" ${filt === p.id ? 'selected' : ''}>
-                ${esc(p.name)}</option>`).join('')}
-            </select>
+            <p>Ready-made designs a customer can open and personalise. ${list.length} of
+               ${c.templates.length} shown.</p></div>
+          <div class="viewtoggle">
+            <button class="${f.view === 'grid' ? 'on' : ''}" data-tplview="grid"
+              aria-pressed="${f.view === 'grid'}">Grid</button>
+            <button class="${f.view === 'list' ? 'on' : ''}" data-tplview="list"
+              aria-pressed="${f.view === 'list'}">List</button>
           </div>
         </div>
-        <table class="grid">
-          <thead><tr>
-            <th>Template</th><th>Product</th><th>Origin</th><th>Who can use it</th>
-            <th style="width:90px">Available</th><th style="width:190px"></th>
-          </tr></thead>
-          <tbody>
-            ${list.length ? list.map(t => `
-              <tr class="${t.enabled ? '' : 'row-muted'}">
-                <td><b>${esc(t.name)}</b><small>${esc(t.type)}${
-                  t.ownerUserId ? ' · by ' + esc(uname(t.ownerUserId)) : ''}</small></td>
-                <td>${esc(productName(t.productId))}</td>
-                <td><span class="badge ${t.source === 'user' ? 'draft' : ''}">${esc(t.source)}</span></td>
-                <td>${audience(t)}</td>
-                <td><label class="switch"><input type="checkbox" data-tpl-enabled="${t.id}"
-                  ${t.enabled ? 'checked' : ''} aria-label="Available: ${esc(t.name)}"><span></span></label></td>
-                <td style="text-align:right;white-space:nowrap">
-                  <button class="btn-sm" data-tpl-share="${t.id}">Sharing</button>
-                  <button class="btn-sm" data-tpl-duplicate="${t.id}">Duplicate</button>
-                  ${t.source !== 'system'
-                    ? `<button class="btn-sm danger" data-tpl-delete="${t.id}">Delete</button>` : ''}
-                </td>
-              </tr>
-              ${ui.sharing === t.id ? `
-              <tr><td colspan="6" style="background:var(--steel-50)">
-                <div style="padding:6px 0">
-                  <b style="display:block;margin-bottom:8px">Who can use “${esc(t.name)}”?</b>
-                  <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px">
-                    ${[['all','Everyone'],['users','Only chosen users'],['private','Private to its owner']]
-                      .map(([v, lbl]) => `<label style="display:flex;gap:6px;align-items:center">
-                        <input type="radio" name="vis-${t.id}" data-tpl-vis="${t.id}" value="${v}"
-                          ${t.visibility === v ? 'checked' : ''}> ${lbl}</label>`).join('')}
-                  </div>
-                  <div style="display:${t.visibility === 'users' ? 'flex' : 'none'};gap:16px;flex-wrap:wrap">
-                    ${users.map(u => `<label style="display:flex;gap:6px;align-items:center">
-                      <input type="checkbox" data-tpl-user="${t.id}" value="${u.id}"
-                        ${(t.sharedWith || []).includes(u.id) ? 'checked' : ''}>
-                      ${esc(u.name)} <small style="color:var(--ink-3)">${esc(u.group)}</small></label>`).join('')}
-                  </div>
-                  <div style="margin-top:10px">
-                    <button class="btn-sm solid" data-tpl-share-done="${t.id}">Done</button>
-                  </div>
-                </div>
-              </td></tr>` : ''}
-            `).join('') : '<tr><td colspan="6" class="empty">No templates match this filter.</td></tr>'}
-          </tbody>
-        </table>
+
+        <div class="filterbar">
+          <input type="search" id="tplSearch" value="${esc(f.q)}" placeholder="Search templates…"
+                 aria-label="Search templates">
+          ${sel('product', [['all', 'Any product'], ...PRODUCTS.map(p => [p.id, p.name])])}
+          ${sel('origin', [['all', 'Any origin'], ['system', 'Built in'], ['admin', 'Made by you'], ['user', 'Made by a user']])}
+          <select data-tplfilter="audience" aria-label="Filter by audience">
+            <option value="all"      ${f.audience === 'all' ? 'selected' : ''}>Any audience</option>
+            <option value="everyone" ${f.audience === 'everyone' ? 'selected' : ''}>Everyone</option>
+            <option value="users"    ${f.audience === 'users' ? 'selected' : ''}>Chosen users only</option>
+            <option value="private"  ${f.audience === 'private' ? 'selected' : ''}>Private</option>
+          </select>
+          ${sel('state', [['all', 'Live and hidden'], ['live', 'Live only'], ['hidden', 'Hidden only']])}
+          ${(f.q || f.product !== 'all' || f.origin !== 'all' || f.audience !== 'all' || f.state !== 'all')
+            ? '<button class="linkbtn" data-tplfilter-clear>Clear filters</button>' : ''}
+        </div>
+
+        ${list.length === 0
+          ? '<div class="empty">No templates match. Try clearing a filter.</div>'
+          : f.view === 'grid'
+            ? `<div class="card-body"><div class="tplgrid">${list.map(card).join('')}</div></div>`
+            : `<table class="grid"><thead><tr>
+                 <th>Design</th><th>Template</th><th>Product</th><th>Origin</th>
+                 <th>Who can use it</th><th style="width:80px">Live</th><th></th>
+               </tr></thead><tbody>${list.map(row).join('')}</tbody></table>`}
       </div>
 
       <div class="card">
         <div class="card-head"><div><h2>Create a template</h2>
-          <p>Start from an existing design, name it, and choose who gets it. You can also build one in
-             the studio and save it here.</p></div></div>
+          <p>Choose the product. The studio opens, you design it, then save it back here.</p></div></div>
         <div class="card-body">
-          <form class="inline-form" id="tplForm">
-            <label>Name<input type="text" name="name" placeholder="Autumn promotion" required></label>
-            <label>Product<select name="productId">${PRODUCTS.map(p =>
-              `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
-            <label>Based on<select name="basedOn">${c.templates.map(t =>
-              `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></label>
-            <label>Who can use it<select name="visibility">
-              <option value="all">Everyone</option>
-              <option value="users">Only chosen users</option>
-            </select></label>
-            <label class="full">Assign to specific users
-              <span style="display:flex;gap:16px;flex-wrap:wrap;margin-top:4px;font-weight:400">
-                ${users.map(u => `<label style="display:flex;gap:6px;align-items:center">
-                  <input type="checkbox" name="user" value="${u.id}"> ${esc(u.name)}</label>`).join('')}
-              </span></label>
-            <div><button class="btn-sm solid" type="submit">Create template</button></div>
-          </form>
+          <div class="newtpl">
+            ${PRODUCTS.map(p => `
+              <button class="newtpl-item" data-new-template="${p.id}">
+                <span class="newtpl-icon">${esc(p.icon)}</span>
+                <b>${esc(p.name)}</b>
+                <small>${p.w} × ${p.h} in · ${p.sides.join(' / ')}</small>
+              </button>`).join('')}
+          </div>
         </div>
       </div>`;
     },
@@ -538,6 +581,71 @@
       </div>`;
   }
 
+  /* ------------------------------------------------------- design previews
+     A template is a design, so the admin has to show the design. Each card
+     renders the real document through the studio's own engine, which means the
+     preview is always exactly what the customer will open.                   */
+  function renderThumb(box, template) {
+    const product = PRODUCTS.find(p => p.id === template.productId) || PRODUCTS[0];
+    const sides = (template.document && template.document.sides) || [];
+    if (!sides.length) { box.classList.add('is-empty'); box.textContent = 'Empty design'; return; }
+
+    const doc = new DesignDoc(product);
+    try { applyTemplate(doc, { sides }); } catch (e) { box.textContent = 'Preview unavailable'; return; }
+
+    const wide = box.clientWidth || 240;
+    const scale = wide / doc.printW;
+    const cv = document.createElement('canvas');
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(doc.printW * scale * dpr);
+    cv.height = Math.round(doc.printH * scale * dpr);
+    cv.style.width = '100%';
+    cv.style.height = 'auto';
+    cv.setAttribute('aria-hidden', 'true');
+    const ctx = cv.getContext('2d');
+    const opts = { scale: scale * dpr, guides: false, mockup: false, backdrop: false,
+                   offset: { x: -doc.pad.l, y: -doc.pad.t } };
+    Renderer.draw(ctx, doc, { ...opts, onImageLoad: () => Renderer.draw(ctx, doc, opts) });
+    box.innerHTML = '';
+    box.appendChild(cv);
+  }
+
+  function paintThumbs() {
+    const c = cfg();
+    $$('[data-thumb]').forEach(box => {
+      const t = c.templates.find(x => x.id === box.dataset.thumb);
+      if (t) { try { renderThumb(box, t); } catch (e) { console.warn('thumb', e); } }
+    });
+  }
+
+  /* ------------------------------------------------------ searchable users
+     There may be thousands of accounts, so sharing is a type-ahead rather
+     than a wall of checkboxes.                                              */
+  function userResults(tplId, query) {
+    const c = cfg();
+    const t = c.templates.find(x => x.id === tplId);
+    const taken = new Set(t ? (t.sharedWith || []) : []);
+    const q = query.trim().toLowerCase();
+    const pool = c.users.filter(u => !taken.has(u.id));
+    const hits = (q
+      ? pool.filter(u => `${u.name} ${u.email} ${u.group}`.toLowerCase().includes(q))
+      : pool).slice(0, 8);
+    const box = $(`[data-userresults="${tplId}"]`);
+    if (!box) return;
+    if (!hits.length) {
+      box.innerHTML = `<div class="userpick-none">${
+        pool.length ? 'No match' : 'Everyone already has this template'}</div>`;
+    } else {
+      box.innerHTML = hits.map(u => `
+        <button class="userpick-hit" data-tpl-adduser="${tplId}" data-user="${u.id}">
+          <b>${esc(u.name)}</b><small>${esc(u.email)} · ${esc(u.group)}</small>
+        </button>`).join('') +
+        (pool.length > hits.length
+          ? `<div class="userpick-none">${pool.length - hits.length} more — keep typing</div>` : '');
+    }
+    box.hidden = false;
+  }
+
   const themeSwatch = id => ({
     default: '<i style="background:#17324d"></i><i style="background:#2f6b9a"></i><i style="background:#eef2f6"></i>',
     dark:    '<i style="background:#0b1017"></i><i style="background:#1c2733"></i><i style="background:#4b6b86"></i>',
@@ -582,6 +690,7 @@
     $$('.sidenav button[data-section]').forEach(b =>
       b.classList.toggle('active', b.dataset.section === ui.section));
     refreshState();
+    if (ui.section === 'templates') requestAnimationFrame(paintThumbs);
   }
 
   function refreshState() {
@@ -637,6 +746,19 @@
         StudioConfig.replaceDraft(next); refreshState();
         return;
       }
+      if (el.id === 'tplSearch') {
+        ui.tpl.q = el.value;
+        clearTimeout(window.__tplq);
+        window.__tplq = setTimeout(() => {
+          render();
+          const box = $('#tplSearch');
+          if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
+        }, 220);
+        return;
+      }
+
+      if (el.dataset.usersearch) { userResults(el.dataset.usersearch, el.value); return; }
+
       if (el.dataset.palHex !== undefined || el.dataset.palName !== undefined
           || el.dataset.palColor !== undefined) {
         const id = el.dataset.palHex || el.dataset.palName || el.dataset.palColor;
@@ -671,7 +793,7 @@
 
     $('#content').addEventListener('change', e => {
       const el = e.target;
-      if (el.id === 'tplFilter') { ui.tplFilter = el.value; render(); return; }
+      if (el.dataset.tplfilter) { ui.tpl[el.dataset.tplfilter] = el.value; render(); return; }
 
       if (el.dataset.tplEnabled) {
         const d = StudioConfig.getDraft();
@@ -712,7 +834,8 @@
       const t = e.target.closest('[data-theme],[data-palette],[data-font-toggle],[data-save-panel],' +
         '[data-layout-add],[data-layout-remove],[data-edit-product],[data-reset-product],#btnResetProduct,' +
         '[data-fav],[data-pal-remove],[data-palette-delete],[data-tpl-share],[data-tpl-share-done],' +
-        '[data-tpl-duplicate],[data-tpl-delete],[data-user-current]');
+        '[data-tpl-duplicate],[data-tpl-delete],[data-user-current],[data-tplview],[data-tplfilter-clear],' +
+        '[data-new-template],[data-tpl-edit],[data-tpl-adduser],[data-tpl-unshare]');
       if (!t) return;
       e.preventDefault();
 
@@ -768,6 +891,46 @@
         const d = StudioConfig.getDraft();
         d.layouts = d.layouts.filter(l => l.id !== t.dataset.layoutRemove);
         StudioConfig.replaceDraft(d); render(); toast('Layout removed.');
+        return;
+      }
+
+      if (t.dataset.tplview) { ui.tpl.view = t.dataset.tplview; render(); return; }
+
+      if (t.hasAttribute('data-tplfilter-clear')) {
+        ui.tpl = { q: '', product: 'all', origin: 'all', audience: 'all', state: 'all', view: ui.tpl.view };
+        render(); return;
+      }
+
+      /* ---- create: choose a product, then design it in the studio ---- */
+      if (t.dataset.newTemplate) {
+        const url = `index.html?author=1&product=${encodeURIComponent(t.dataset.newTemplate)}`;
+        window.open(url, 'printstudio-author');
+        toast('The studio has opened. Design it, then press Save as template.');
+        return;
+      }
+
+      if (t.dataset.tplEdit) {
+        window.open(`index.html?author=1&tpl=${encodeURIComponent(t.dataset.tplEdit)}`, 'printstudio-author');
+        toast('Opened for editing. Save when you are done.');
+        return;
+      }
+
+      /* ---- sharing: add or remove one named user ---- */
+      if (t.dataset.tplAdduser) {
+        const d = StudioConfig.getDraft();
+        d.templates = d.templates.map(x => x.id === t.dataset.tplAdduser
+          ? { ...x, sharedWith: [...new Set([...(x.sharedWith || []), t.dataset.user])] } : x);
+        StudioConfig.replaceDraft(d); render();
+        const u = d.users.find(u => u.id === t.dataset.user);
+        toast(`Shared with ${u ? u.name : 'user'}.`);
+        return;
+      }
+
+      if (t.dataset.tplUnshare) {
+        const d = StudioConfig.getDraft();
+        d.templates = d.templates.map(x => x.id === t.dataset.tplUnshare
+          ? { ...x, sharedWith: (x.sharedWith || []).filter(id => id !== t.dataset.user) } : x);
+        StudioConfig.replaceDraft(d); render();
         return;
       }
 
@@ -932,6 +1095,20 @@
           licence: fd.get('licence') || '', published: false }];
         StudioConfig.replaceDraft(d); render();
         toast(`${fd.get('family')} added. Supply every format and a licence, then publish it.`);
+      }
+    });
+
+    /* show the whole list the moment the search box is focused */
+    $('#content').addEventListener('focusin', e => {
+      if (e.target.dataset && e.target.dataset.usersearch)
+        userResults(e.target.dataset.usersearch, e.target.value || '');
+    });
+
+    /* the studio posts back after Save as template */
+    window.addEventListener('message', e => {
+      if (e.data && e.data.__printstudioTemplateSaved) {
+        render();
+        toast('Template saved from the studio.');
       }
     });
 

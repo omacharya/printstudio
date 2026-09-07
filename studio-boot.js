@@ -140,11 +140,110 @@
     setTimeout(close, 1200);
   }
 
+  /* ================================================================ authoring
+     The admin sends the owner here to draw a template:
+       index.html?author=1&product=bizcard[&tpl=<id>]
+     They design as normal, then save it straight back into the library.      */
+  const params = new URLSearchParams(location.search);
+  const AUTHOR = params.has('author');
+
+  function startAuthoring() {
+    if (!AUTHOR) return;
+    document.documentElement.classList.add('is-authoring');
+
+    const wantedProduct = params.get('product');
+    const editingId = params.get('tpl');
+    const draft = StudioConfig.getDraft();
+    const existing = editingId ? draft.templates.find(t => t.id === editingId) : null;
+
+    /* load the product, then the design being edited */
+    const product = PRODUCTS.find(p => p.id === (existing ? existing.productId : wantedProduct));
+    if (product && typeof State !== 'undefined') {
+      State.doc.setProduct(product);
+      State.sel = null;
+      if (existing && existing.document && existing.document.sides.length) {
+        try { applyTemplate(State.doc, existing.document); } catch (e) { console.warn(e); }
+      }
+      if (typeof buildProducts === 'function') buildProducts();
+      if (typeof buildTemplates === 'function') buildTemplates();
+      if (typeof fullRefresh === 'function') fullRefresh();
+    }
+
+    const bar = document.createElement('div');
+    bar.id = 'authorBar';
+    bar.innerHTML = `
+      <div class="author-what">
+        <b>${existing ? 'Editing template' : 'Creating a template'}</b>
+        <span>${product ? product.name : 'Product'} · design it, then save it to the library</span>
+      </div>
+      <input id="authorName" type="text" placeholder="Template name"
+             value="${existing ? String(existing.name).replace(/"/g, '&quot;') : ''}"
+             aria-label="Template name">
+      <button class="author-btn ghost" id="authorCancel">Cancel</button>
+      <button class="author-btn" id="authorSave">Save as template</button>`;
+    document.body.appendChild(bar);
+
+    const done = () => {
+      if (window.opener && !window.opener.closed) {
+        try { window.opener.postMessage({ __printstudioTemplateSaved: true }, '*'); } catch {}
+        window.close();
+      }
+      location.href = 'admin.html#templates';
+    };
+
+    document.querySelector('#authorCancel').onclick = () => {
+      if (confirm('Discard this template?')) done();
+    };
+
+    document.querySelector('#authorSave').onclick = () => {
+      const nameEl = document.querySelector('#authorName');
+      const name = nameEl.value.trim();
+      if (!name) { nameEl.focus(); flashAuthor('Give the template a name first.'); return; }
+      if (!State.doc.objects.length && State.doc.sides.every(s => !s.objects.length)) {
+        flashAuthor('Add something to the design first.'); return;
+      }
+      const document_ = designToTemplate(State.doc);
+      const d = StudioConfig.getDraft();
+      if (existing) {
+        d.templates = d.templates.map(t => t.id === existing.id
+          ? { ...t, name, document: document_, updatedAt: new Date().toISOString() } : t);
+      } else {
+        d.templates = [...d.templates, {
+          id: 'tpl-' + Math.random().toString(36).slice(2, 8),
+          name,
+          type: State.doc.product.name,
+          productId: State.doc.product.id,
+          source: 'admin', ownerUserId: null,
+          visibility: 'all', sharedWith: [],
+          enabled: true, createdAt: new Date().toISOString(),
+          document: document_
+        }];
+      }
+      StudioConfig.replaceDraft(d);
+      flashAuthor('Saved to the template library.');
+      setTimeout(done, 700);
+    };
+  }
+
+  function flashAuthor(text) {
+    let el = document.querySelector('#authorFlash');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'authorFlash';
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(flashAuthor._t);
+    flashAuthor._t = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
   /* ------------------------------------------------------------------- init */
   function init() {
     previewChrome();
     watchSwatches();
     applyAll('init');
+    startAuthoring();
 
     StudioConfig.subscribe(msg => {
       if (!msg) return;
