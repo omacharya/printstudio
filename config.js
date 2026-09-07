@@ -126,10 +126,49 @@ const StudioConfig = (() => {
         formats: { web: true, print: true, mobile: true }, licence: 'Licensed for embedding', published: true }
     ],
 
+    /* colours the shop has starred. Surfaced first and marked in the studio. */
+    favouriteColors: ['#17324d', '#f5b301'],
+
     labels: {},
     layouts: [],
-    perProduct: {}
+    perProduct: {},
+
+    /* ---------------------------------------------------------------- users
+       Demo accounts. A template can be shared with everyone, with named
+       users, or kept private to whoever made it.                            */
+    users: [
+      { id: 'u-priya',  name: 'Priya Shah',      email: 'priya@example.com',      group: 'Retail' },
+      { id: 'u-north',  name: 'Northstar Cafe',  email: 'hello@northstar.test',   group: 'Trade' },
+      { id: 'u-arjun',  name: 'Arjun Rao',       email: 'arjun@example.test',     group: 'Retail' },
+      { id: 'u-vertex', name: 'Vertex Legal',    email: 'ops@vertexlegal.test',   group: 'Corporate' }
+    ],
+    currentUserId: 'u-priya',
+
+    /* ------------------------------------------------------------ templates
+       Seeded from the built-in library, then fully manageable from the admin.
+         source     system | admin | user
+         visibility all | users | private
+     */
+    templates: seedTemplates()
   };
+
+  /** Build the starting template library from the catalogue in data.js. */
+  function seedTemplates() {
+    if (typeof TEMPLATES === 'undefined') return [];
+    return TEMPLATES.map(t => ({
+      id: t.id,
+      name: t.name,
+      type: t.tag,
+      productId: t.product,
+      source: 'system',
+      ownerUserId: null,
+      visibility: 'all',
+      sharedWith: [],
+      enabled: true,
+      createdAt: '2026-09-01T09:00:00.000Z',
+      document: { sides: t.sides }
+    }));
+  }
 
   /* --------------------------------------------------------- settings meta
      Drives the admin's settings tables, so the UI never hard-codes a row.   */
@@ -389,6 +428,30 @@ const StudioConfig = (() => {
   const labelFor = (cfg, id, fallback) =>
     (cfg.labels && cfg.labels[id] && cfg.labels[id].label) || fallback;
 
+  /* ------------------------------------------------------ template access
+     Who may see a template:
+       all      → everyone
+       users    → only the named accounts
+       private  → only its owner
+     Disabled templates are hidden from customers but stay in the admin.     */
+  function canSee(t, userId) {
+    if (!t.enabled) return false;
+    if (t.visibility === 'all') return true;
+    if (t.visibility === 'users') return (t.sharedWith || []).includes(userId);
+    if (t.visibility === 'private') return t.ownerUserId === userId;
+    return false;
+  }
+
+  const templatesFor = (cfg, userId, productId) =>
+    (cfg.templates || []).filter(t =>
+      canSee(t, userId) && (!productId || t.productId === productId));
+
+  /** Shape a stored template back into what the designer's engine expects. */
+  const toEngineTemplate = t => ({
+    id: t.id, product: t.productId, name: t.name, tag: t.type,
+    sides: (t.document && t.document.sides) || []
+  });
+
   function apply(cfg) {
     if (!cfg || !document.querySelector('#app')) return;
     const shell = document.querySelector('#app');
@@ -458,12 +521,27 @@ const StudioConfig = (() => {
     if (legend[1]) legend[1].childNodes[1] &&
       (legend[1].childNodes[1].textContent = ' ' + labelFor(cfg, 'guide.safe', 'Safe zone') + ' ');
 
-    /* colour palette restriction */
+    /* colour palette restriction, with favourites lifted to the front */
     if (typeof SWATCHES !== 'undefined') {
       if (!window.__SWATCHES_ALL) window.__SWATCHES_ALL = [...SWATCHES];
       const pal = cfg.palettes.find(p => p.id === cfg.activePaletteId);
+      const base = pal && pal.restrict ? pal.colors.map(c => c.hex) : window.__SWATCHES_ALL;
+      const favs = (cfg.favouriteColors || []).map(h => h.toLowerCase());
+      const inSet = h => base.some(b => b.toLowerCase() === h);
+      const ordered = [
+        ...favs.filter(inSet),                                    // favourites first
+        ...base.filter(h => !favs.includes(h.toLowerCase()))
+      ];
       SWATCHES.length = 0;
-      SWATCHES.push(...(pal && pal.restrict ? pal.colors.map(c => c.hex) : window.__SWATCHES_ALL));
+      SWATCHES.push(...ordered);
+    }
+    window.STUDIO_FAVOURITES = (cfg.favouriteColors || []).map(h => h.toLowerCase());
+
+    /* templates this customer may use */
+    if (typeof TEMPLATES !== 'undefined') {
+      const mine = templatesFor(cfg, cfg.currentUserId, null).map(toEngineTemplate);
+      TEMPLATES.length = 0;
+      TEMPLATES.push(...mine);
     }
 
     /* published fonts only */
@@ -502,6 +580,7 @@ const StudioConfig = (() => {
     getDraft, getPublished, saveDraft, replaceDraft, saveProduct, clearProduct,
     discardDraft, isDirty, resolve, resolveDraft, resolvePublished,
     validate, publish, subscribe, broadcast, apply, labelFor, merge,
+    canSee, templatesFor, toEngineTemplate, seedTemplates,
     KEYS: { DRAFT_KEY, LIVE_KEY }
   };
 })();

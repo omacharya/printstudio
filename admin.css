@@ -237,3 +237,33 @@ body.preview-hidden .preview-head div{display:none}
   .preview{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ─────────────────────────────────── favourites, hex codes, sharing */
+.starbtn{
+  border:1px solid var(--line);background:#fff;border-radius:6px;width:34px;height:27px;
+  font-size:14px;line-height:1;color:var(--ink-3);
+}
+.starbtn:hover{border-color:var(--amber);color:var(--amber)}
+.starbtn.on{background:#fff8e6;border-color:var(--amber);color:#b98600}
+
+.favrow{display:flex;flex-wrap:wrap;gap:8px}
+.favchip{
+  display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);
+  background:#fff;border-radius:20px;padding:4px 10px 4px 5px;
+}
+.favchip i{width:20px;height:20px;border-radius:50%;border:1px solid rgba(23,50,77,.2);display:block}
+.favchip code{
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:var(--ink-2);
+  text-transform:lowercase;
+}
+.favchip .linkbtn{font-size:11px}
+
+table.grid input[type=text]{
+  height:30px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:#fff;width:100%;
+}
+table.grid input[type=color]{width:44px;height:28px;padding:2px}
+#tplFilter{height:31px;border:1px solid var(--line);border-radius:6px;padding:0 9px;background:#fff;min-width:170px}
+
+/* radio and checkbox rows inside the sharing drawer */
+table.grid input[type=radio],
+table.grid input[type=checkbox]:not(.switch input){accent-color:var(--steel);width:15px;height:15px}

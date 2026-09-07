@@ -69,8 +69,45 @@
     patchZoom(cfg);
     StudioConfig.apply(cfg);
     applyDefaults(cfg);
+    if (typeof buildTemplates === 'function') { try { buildTemplates(); } catch {} }
     if (typeof fullRefresh === 'function') { try { fullRefresh(); } catch {} }
+    decorateFavourites();
     if (reason === 'published') banner('Settings updated by the print shop');
+  }
+
+  /* ------------------------------------------------------------ favourites
+     Swatches are painted with an inline background, so the simplest reliable
+     match is on the computed rgb() string. A MutationObserver catches every
+     swatch grid the studio builds, including the ones inside popovers.      */
+  const hexToRgb = hex => {
+    let h = String(hex).replace('#', '');
+    if (h.length === 3) h = h.split('').map(c => c + c).join('');
+    const n = parseInt(h, 16);
+    return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+  };
+
+  function decorateFavourites(root = document) {
+    const favs = (window.STUDIO_FAVOURITES || []).map(hexToRgb);
+    if (!favs.length) return;
+    root.querySelectorAll('.sw').forEach(el => {
+      const bg = el.style.backgroundColor;
+      el.classList.toggle('fav', favs.includes(bg));
+      if (favs.includes(bg) && !el.title) el.title = 'Favourite colour';
+    });
+  }
+
+  function watchSwatches() {
+    const obs = new MutationObserver(records => {
+      for (const r of records) {
+        for (const node of r.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          if (node.classList && node.classList.contains('sw')) decorateFavourites(node.parentNode);
+          else if (node.querySelector && node.querySelector('.sw')) decorateFavourites(node);
+        }
+      }
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+    decorateFavourites();
   }
 
   /* ----------------------------------------------------------------- banner */
@@ -106,6 +143,7 @@
   /* ------------------------------------------------------------------- init */
   function init() {
     previewChrome();
+    watchSwatches();
     applyAll('init');
 
     StudioConfig.subscribe(msg => {

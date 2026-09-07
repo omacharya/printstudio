@@ -536,3 +536,10 @@ html.is-preview .app{height:100vh}
    beat the UA stylesheet, so .rail-btn{display:flex} would otherwise keep a
    hidden tool on screen. */
 [hidden]{display:none!important}
+
+/* a starred colour, marked in the studio swatch grids */
+.sw.fav{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--amber, #f5b301);position:relative}
+.sw.fav::after{
+  content:"★";position:absolute;top:-7px;right:-6px;font-size:10px;line-height:1;
+  color:#b98600;text-shadow:0 0 2px #fff,0 0 3px #fff;pointer-events:none;
+}

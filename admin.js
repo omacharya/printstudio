@@ -109,38 +109,94 @@
 
     palettes: () => {
       const c = cfg();
+      const favs = (c.favouriteColors || []).map(h => h.toLowerCase());
+      const isFav = hex => favs.includes(String(hex).toLowerCase());
+
+      const paletteCard = p => `
+        <div class="card">
+          <div class="card-head">
+            <div><h2>${esc(p.name)}</h2><p>${p.colors.length} colours${
+              c.activePaletteId === p.id ? ' · currently applied' : ''}</p></div>
+            <div style="display:flex;gap:6px">
+              <button class="btn-sm ${c.activePaletteId === p.id ? '' : 'solid'}"
+                data-palette="${c.activePaletteId === p.id ? '' : p.id}">
+                ${c.activePaletteId === p.id ? 'Stop restricting' : 'Apply to studio'}</button>
+              ${p.id.startsWith('pal-') && !['pal-brand','pal-mono'].includes(p.id)
+                ? `<button class="btn-sm danger" data-palette-delete="${p.id}">Delete</button>` : ''}
+            </div>
+          </div>
+          <table class="grid">
+            <thead><tr><th style="width:64px">Colour</th><th style="width:140px">Hex code</th>
+              <th>Name</th><th style="width:90px">Favourite</th><th style="width:70px"></th></tr></thead>
+            <tbody>
+              ${p.colors.map((col, i) => `
+                <tr>
+                  <td><input type="color" data-pal-color="${p.id}" data-i="${i}"
+                        value="${esc(col.hex)}" aria-label="Colour ${i + 1} of ${esc(p.name)}"></td>
+                  <td><input type="text" data-pal-hex="${p.id}" data-i="${i}" value="${esc(col.hex)}"
+                        spellcheck="false" maxlength="7" aria-label="Hex code for ${esc(col.name)}"
+                        style="font-family:ui-monospace,Menlo,Consolas,monospace;text-transform:lowercase"></td>
+                  <td><input type="text" data-pal-name="${p.id}" data-i="${i}" value="${esc(col.name)}"
+                        aria-label="Name for ${esc(col.hex)}"></td>
+                  <td><button class="starbtn ${isFav(col.hex) ? 'on' : ''}" data-fav="${esc(col.hex)}"
+                        aria-pressed="${isFav(col.hex)}"
+                        title="${isFav(col.hex) ? 'Remove from favourites' : 'Mark as a favourite'}">
+                        ${isFav(col.hex) ? '★' : '☆'}</button></td>
+                  <td><button class="btn-sm danger" data-pal-remove="${p.id}" data-i="${i}">Remove</button></td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+          <div class="card-body" style="border-top:1px solid var(--line-soft)">
+            <form class="inline-form" data-add-color="${p.id}">
+              <label>Hex code<input type="text" name="hex" placeholder="#2f6b9a" required
+                spellcheck="false" style="font-family:ui-monospace,Menlo,Consolas,monospace"></label>
+              <label>Name<input type="text" name="name" placeholder="Steel blue"></label>
+              <div><button class="btn-sm" type="submit">Add colour</button></div>
+            </form>
+          </div>
+        </div>`;
+
       return `
       <div class="card">
-        <div class="card-head"><div><h2>Colour palettes</h2>
-          <p>A restricted palette replaces the colour picker entirely, so a customer can only choose
-             approved colours.</p></div></div>
+        <div class="card-head"><div><h2>Favourite colours</h2>
+          <p>Starred colours appear first in the studio and are marked with a star, so a customer
+             reaches your house colours without hunting.</p></div></div>
         <div class="card-body">
-          <div class="tiles">
-            <button class="tile ${!c.activePaletteId ? 'selected' : ''}" data-palette=""
-                    aria-pressed="${!c.activePaletteId}">
-              <span class="chips">${['#17324d','#2f6b9a','#c0392b','#f5b301','#15803d','#ffffff','#000000','#9ec5e0']
-                .map(h => `<i style="background:${h}"></i>`).join('')}</span>
-              <b>No restriction</b><small>All 32 swatches and a free colour picker</small>
-            </button>
-            ${c.palettes.map(p => `
-              <button class="tile ${c.activePaletteId === p.id ? 'selected' : ''}" data-palette="${p.id}"
-                      aria-pressed="${c.activePaletteId === p.id}">
-                <span class="chips">${p.colors.map(col =>
-                  `<i style="background:${esc(col.hex)}" title="${esc(col.name)}"></i>`).join('')}</span>
-                <b>${esc(p.name)}</b><small>${p.colors.length} colours</small>
-              </button>`).join('')}
-          </div>
+          ${favs.length ? `<div class="favrow">
+            ${(c.favouriteColors || []).map(h => `
+              <span class="favchip">
+                <i style="background:${esc(h)}"></i>
+                <code>${esc(h)}</code>
+                <button class="linkbtn" data-fav="${esc(h)}" title="Remove from favourites">remove</button>
+              </span>`).join('')}
+          </div>` : '<p class="empty" style="padding:8px 0">No favourites yet. Star a colour below.</p>'}
+          <form class="inline-form" id="favForm" style="margin-top:14px">
+            <label>Add a favourite by hex<input type="text" name="hex" placeholder="#c0392b" required
+              spellcheck="false" style="font-family:ui-monospace,Menlo,Consolas,monospace"></label>
+            <div><button class="btn-sm solid" type="submit">Add favourite</button></div>
+          </form>
         </div>
       </div>
 
       <div class="card">
+        <div class="card-head"><div><h2>Restriction</h2>
+          <p>With no palette applied the customer gets all 32 swatches and a free colour picker.
+             Applying a palette replaces both.</p></div>
+          <span class="badge ${c.activePaletteId ? 'draft' : 'live'}">
+            ${c.activePaletteId ? 'Restricted' : 'Unrestricted'}</span></div>
+      </div>
+
+      ${c.palettes.map(paletteCard).join('')}
+
+      <div class="card">
         <div class="card-head"><div><h2>Add a palette</h2>
-          <p>Enter hex values, comma separated. CMYK conversion happens when the file is produced.</p></div></div>
+          <p>Hex values, comma separated.</p></div></div>
         <div class="card-body">
           <form class="inline-form" id="paletteForm">
             <label>Palette name<input type="text" name="name" placeholder="Client brand" required></label>
             <label class="full">Colours<input type="text" name="colors"
-              placeholder="#17324d, #f5b301, #ffffff" required></label>
+              placeholder="#17324d, #f5b301, #ffffff" required
+              spellcheck="false" style="font-family:ui-monospace,Menlo,Consolas,monospace"></label>
             <div><button class="btn-sm solid" type="submit">Create palette</button></div>
           </form>
         </div>
@@ -268,6 +324,158 @@
         Switch “Settings apply to” at the top to configure layouts for another product.</div>` : ''}`;
     },
 
+    templates: () => {
+      const c = cfg();
+      const users = c.users;
+      const uname = id => (users.find(u => u.id === id) || {}).name || '—';
+      const filt = ui.tplFilter || 'all';
+      const list = c.templates.filter(t =>
+        filt === 'all' ? true :
+        filt === 'user' ? t.source === 'user' :
+        filt === 'shared' ? t.visibility !== 'all' :
+        t.productId === filt);
+
+      const audience = t =>
+        t.visibility === 'all' ? '<span class="badge live">Everyone</span>' :
+        t.visibility === 'private'
+          ? `<span class="badge">Private · ${esc(uname(t.ownerUserId))}</span>`
+          : `<span class="badge draft">${(t.sharedWith || []).length} user${
+              (t.sharedWith || []).length === 1 ? '' : 's'}</span>`;
+
+      return `
+      <div class="card">
+        <div class="card-head">
+          <div><h2>Template library</h2>
+            <p>Everything a customer can start from, plus the designs they have saved themselves.</p></div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <select id="tplFilter" aria-label="Filter templates">
+              <option value="all" ${filt === 'all' ? 'selected' : ''}>All templates</option>
+              <option value="user" ${filt === 'user' ? 'selected' : ''}>Made by users</option>
+              <option value="shared" ${filt === 'shared' ? 'selected' : ''}>Restricted sharing</option>
+              ${PRODUCTS.map(p => `<option value="${p.id}" ${filt === p.id ? 'selected' : ''}>
+                ${esc(p.name)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <table class="grid">
+          <thead><tr>
+            <th>Template</th><th>Product</th><th>Origin</th><th>Who can use it</th>
+            <th style="width:90px">Available</th><th style="width:190px"></th>
+          </tr></thead>
+          <tbody>
+            ${list.length ? list.map(t => `
+              <tr class="${t.enabled ? '' : 'row-muted'}">
+                <td><b>${esc(t.name)}</b><small>${esc(t.type)}${
+                  t.ownerUserId ? ' · by ' + esc(uname(t.ownerUserId)) : ''}</small></td>
+                <td>${esc(productName(t.productId))}</td>
+                <td><span class="badge ${t.source === 'user' ? 'draft' : ''}">${esc(t.source)}</span></td>
+                <td>${audience(t)}</td>
+                <td><label class="switch"><input type="checkbox" data-tpl-enabled="${t.id}"
+                  ${t.enabled ? 'checked' : ''} aria-label="Available: ${esc(t.name)}"><span></span></label></td>
+                <td style="text-align:right;white-space:nowrap">
+                  <button class="btn-sm" data-tpl-share="${t.id}">Sharing</button>
+                  <button class="btn-sm" data-tpl-duplicate="${t.id}">Duplicate</button>
+                  ${t.source !== 'system'
+                    ? `<button class="btn-sm danger" data-tpl-delete="${t.id}">Delete</button>` : ''}
+                </td>
+              </tr>
+              ${ui.sharing === t.id ? `
+              <tr><td colspan="6" style="background:var(--steel-50)">
+                <div style="padding:6px 0">
+                  <b style="display:block;margin-bottom:8px">Who can use “${esc(t.name)}”?</b>
+                  <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px">
+                    ${[['all','Everyone'],['users','Only chosen users'],['private','Private to its owner']]
+                      .map(([v, lbl]) => `<label style="display:flex;gap:6px;align-items:center">
+                        <input type="radio" name="vis-${t.id}" data-tpl-vis="${t.id}" value="${v}"
+                          ${t.visibility === v ? 'checked' : ''}> ${lbl}</label>`).join('')}
+                  </div>
+                  <div style="display:${t.visibility === 'users' ? 'flex' : 'none'};gap:16px;flex-wrap:wrap">
+                    ${users.map(u => `<label style="display:flex;gap:6px;align-items:center">
+                      <input type="checkbox" data-tpl-user="${t.id}" value="${u.id}"
+                        ${(t.sharedWith || []).includes(u.id) ? 'checked' : ''}>
+                      ${esc(u.name)} <small style="color:var(--ink-3)">${esc(u.group)}</small></label>`).join('')}
+                  </div>
+                  <div style="margin-top:10px">
+                    <button class="btn-sm solid" data-tpl-share-done="${t.id}">Done</button>
+                  </div>
+                </div>
+              </td></tr>` : ''}
+            `).join('') : '<tr><td colspan="6" class="empty">No templates match this filter.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><div><h2>Create a template</h2>
+          <p>Start from an existing design, name it, and choose who gets it. You can also build one in
+             the studio and save it here.</p></div></div>
+        <div class="card-body">
+          <form class="inline-form" id="tplForm">
+            <label>Name<input type="text" name="name" placeholder="Autumn promotion" required></label>
+            <label>Product<select name="productId">${PRODUCTS.map(p =>
+              `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+            <label>Based on<select name="basedOn">${c.templates.map(t =>
+              `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></label>
+            <label>Who can use it<select name="visibility">
+              <option value="all">Everyone</option>
+              <option value="users">Only chosen users</option>
+            </select></label>
+            <label class="full">Assign to specific users
+              <span style="display:flex;gap:16px;flex-wrap:wrap;margin-top:4px;font-weight:400">
+                ${users.map(u => `<label style="display:flex;gap:6px;align-items:center">
+                  <input type="checkbox" name="user" value="${u.id}"> ${esc(u.name)}</label>`).join('')}
+              </span></label>
+            <div><button class="btn-sm solid" type="submit">Create template</button></div>
+          </form>
+        </div>
+      </div>`;
+    },
+
+    users: () => {
+      const c = cfg();
+      const mine = id => c.templates.filter(t => t.ownerUserId === id);
+      const shared = id => c.templates.filter(t =>
+        t.visibility === 'all' || (t.visibility === 'users' && (t.sharedWith || []).includes(id)));
+      return `
+      <div class="card">
+        <div class="card-head"><div><h2>Users</h2>
+          <p>Demo accounts. The studio acts as whichever account is set as current, so you can see
+             exactly what that customer would see.</p></div></div>
+        <table class="grid">
+          <thead><tr><th>User</th><th>Group</th><th>Their designs</th><th>Templates available</th>
+            <th style="width:150px">Studio acts as</th></tr></thead>
+          <tbody>
+            ${c.users.map(u => `
+              <tr>
+                <td><b>${esc(u.name)}</b><small>${esc(u.email)}</small></td>
+                <td>${esc(u.group)}</td>
+                <td>${mine(u.id).length
+                  ? mine(u.id).map(t => `<span class="badge draft" style="margin-right:4px">${esc(t.name)}</span>`).join('')
+                  : '<small style="margin:0">None saved yet</small>'}</td>
+                <td>${shared(u.id).length}</td>
+                <td>${c.currentUserId === u.id
+                  ? '<span class="badge live">Current</span>'
+                  : `<button class="btn-sm" data-user-current="${u.id}">Act as this user</button>`}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><div><h2>Add a user</h2>
+          <p>For sharing templates in this demo.</p></div></div>
+        <div class="card-body">
+          <form class="inline-form" id="userForm">
+            <label>Name<input type="text" name="name" placeholder="Bright Signs Ltd" required></label>
+            <label>Email<input type="text" name="email" placeholder="hello@brightsigns.test"></label>
+            <label>Group<select name="group">
+              <option>Retail</option><option>Trade</option><option>Corporate</option></select></label>
+            <div><button class="btn-sm solid" type="submit">Add user</button></div>
+          </form>
+        </div>
+      </div>`;
+    },
+
     products: () => {
       const draft = StudioConfig.getDraft();
       return `
@@ -350,6 +558,8 @@
       fonts:    ['Fonts', 'Which typefaces are available, and whether they are safe to print.'],
       labels:   ['Language text references', 'The wording customers see.'],
       layouts:  ['Page-wise layouts', 'Ready-made starting points, per side.'],
+      templates:['Templates', 'Every design in the library, who made it and who can use it.'],
+      users:    ['Users', 'The accounts templates can be shared with.'],
       products: ['Products', 'Which products override the store settings.']
     }[ui.section];
 
@@ -427,6 +637,31 @@
         StudioConfig.replaceDraft(next); refreshState();
         return;
       }
+      if (el.dataset.palHex !== undefined || el.dataset.palName !== undefined
+          || el.dataset.palColor !== undefined) {
+        const id = el.dataset.palHex || el.dataset.palName || el.dataset.palColor;
+        const i = Number(el.dataset.i);
+        const d = StudioConfig.getDraft();
+        const pal = d.palettes.find(x => x.id === id);
+        if (!pal || !pal.colors[i]) return;
+        if (el.dataset.palName !== undefined) pal.colors[i].name = el.value;
+        else {
+          let v = el.value.trim();
+          if (!v.startsWith('#')) v = '#' + v;
+          if (!/^#[0-9a-f]{6}$/i.test(v)) return;      // wait for a complete code
+          pal.colors[i].hex = v.toLowerCase();
+        }
+        StudioConfig.replaceDraft(d); refreshState();
+        /* keep the paired colour/hex inputs in step without losing the caret */
+        const row = el.closest('tr');
+        if (el.dataset.palHex !== undefined) {
+          const sw = row.querySelector('[data-pal-color]'); if (sw) sw.value = pal.colors[i].hex;
+        } else if (el.dataset.palColor !== undefined) {
+          const hx = row.querySelector('[data-pal-hex]'); if (hx) hx.value = pal.colors[i].hex;
+        }
+        return;
+      }
+
       if (el.dataset.fontLicence !== undefined) {
         const d = StudioConfig.getDraft();
         d.fonts = d.fonts.map(f => f.id === el.dataset.fontLicence ? { ...f, licence: el.value } : f);
@@ -436,6 +671,35 @@
 
     $('#content').addEventListener('change', e => {
       const el = e.target;
+      if (el.id === 'tplFilter') { ui.tplFilter = el.value; render(); return; }
+
+      if (el.dataset.tplEnabled) {
+        const d = StudioConfig.getDraft();
+        d.templates = d.templates.map(t => t.id === el.dataset.tplEnabled
+          ? { ...t, enabled: el.checked } : t);
+        StudioConfig.replaceDraft(d); refreshState();
+        toast(el.checked ? 'Template available to customers.' : 'Template hidden from customers.');
+        return;
+      }
+
+      if (el.dataset.tplVis) {
+        const d = StudioConfig.getDraft();
+        d.templates = d.templates.map(t => t.id === el.dataset.tplVis
+          ? { ...t, visibility: el.value } : t);
+        StudioConfig.replaceDraft(d); render(); return;
+      }
+
+      if (el.dataset.tplUser) {
+        const d = StudioConfig.getDraft();
+        d.templates = d.templates.map(t => {
+          if (t.id !== el.dataset.tplUser) return t;
+          const set = new Set(t.sharedWith || []);
+          el.checked ? set.add(el.value) : set.delete(el.value);
+          return { ...t, sharedWith: [...set] };
+        });
+        StudioConfig.replaceDraft(d); refreshState(); return;
+      }
+
       if (el.dataset.font && el.dataset.format) {
         const d = StudioConfig.getDraft();
         d.fonts = d.fonts.map(f => f.id === el.dataset.font
@@ -446,7 +710,9 @@
 
     $('#content').addEventListener('click', e => {
       const t = e.target.closest('[data-theme],[data-palette],[data-font-toggle],[data-save-panel],' +
-        '[data-layout-add],[data-layout-remove],[data-edit-product],[data-reset-product],#btnResetProduct');
+        '[data-layout-add],[data-layout-remove],[data-edit-product],[data-reset-product],#btnResetProduct,' +
+        '[data-fav],[data-pal-remove],[data-palette-delete],[data-tpl-share],[data-tpl-share-done],' +
+        '[data-tpl-duplicate],[data-tpl-delete],[data-user-current]');
       if (!t) return;
       e.preventDefault();
 
@@ -505,6 +771,72 @@
         return;
       }
 
+      /* ---- favourites: star or unstar a hex code ---- */
+      if (t.dataset.fav !== undefined) {
+        const hex = t.dataset.fav.toLowerCase();
+        const d = StudioConfig.getDraft();
+        const favs = (d.favouriteColors || []).map(h => h.toLowerCase());
+        d.favouriteColors = favs.includes(hex)
+          ? favs.filter(h => h !== hex)
+          : [...favs, hex];
+        StudioConfig.replaceDraft(d); render();
+        toast(favs.includes(hex) ? `${hex} removed from favourites.`
+                                 : `${hex} starred — it now appears first in the studio.`);
+        return;
+      }
+
+      if (t.dataset.palRemove) {
+        const d = StudioConfig.getDraft();
+        const pal = d.palettes.find(x => x.id === t.dataset.palRemove);
+        pal.colors.splice(Number(t.dataset.i), 1);
+        StudioConfig.replaceDraft(d); render(); toast('Colour removed.');
+        return;
+      }
+
+      if (t.dataset.paletteDelete) {
+        const d = StudioConfig.getDraft();
+        d.palettes = d.palettes.filter(x => x.id !== t.dataset.paletteDelete);
+        if (d.activePaletteId === t.dataset.paletteDelete) d.activePaletteId = null;
+        StudioConfig.replaceDraft(d); render(); toast('Palette deleted.');
+        return;
+      }
+
+      /* ---- template sharing ---- */
+      if (t.dataset.tplShare) {
+        ui.sharing = ui.sharing === t.dataset.tplShare ? null : t.dataset.tplShare;
+        render(); return;
+      }
+      if (t.dataset.tplShareDone) { ui.sharing = null; render(); toast('Sharing saved.'); return; }
+
+      if (t.dataset.tplDuplicate) {
+        const d = StudioConfig.getDraft();
+        const src = d.templates.find(x => x.id === t.dataset.tplDuplicate);
+        d.templates = [...d.templates, { ...JSON.parse(JSON.stringify(src)),
+          id: 'tpl-' + Math.random().toString(36).slice(2, 8),
+          name: src.name + ' (copy)', source: 'admin', ownerUserId: null,
+          visibility: 'all', sharedWith: [], createdAt: new Date().toISOString() }];
+        StudioConfig.replaceDraft(d); render();
+        toast(`Copied “${src.name}” into the shared library.`);
+        return;
+      }
+
+      if (t.dataset.tplDelete) {
+        const d = StudioConfig.getDraft();
+        const gone = d.templates.find(x => x.id === t.dataset.tplDelete);
+        if (!confirm(`Delete “${gone.name}”? Customers will no longer see it.`)) return;
+        d.templates = d.templates.filter(x => x.id !== t.dataset.tplDelete);
+        StudioConfig.replaceDraft(d); render(); toast('Template deleted.');
+        return;
+      }
+
+      if (t.dataset.userCurrent) {
+        const d = StudioConfig.getDraft();
+        d.currentUserId = t.dataset.userCurrent;
+        StudioConfig.replaceDraft(d); render();
+        toast(`The studio now acts as ${(d.users.find(u => u.id === d.currentUserId) || {}).name}.`);
+        return;
+      }
+
       if (t.dataset.editProduct) {
         ui.scope = t.dataset.editProduct;
         $('#scopeSelect').value = ui.scope;
@@ -525,6 +857,60 @@
       e.preventDefault();
       const form = e.target;
       const fd = new FormData(form);
+
+      if (form.id === 'favForm') {
+        let v = String(fd.get('hex')).trim();
+        if (!v.startsWith('#')) v = '#' + v;
+        if (!/^#[0-9a-f]{6}$/i.test(v)) { toast('Enter a six-digit hex code, like #c0392b.', 'err'); return; }
+        const d = StudioConfig.getDraft();
+        const favs = (d.favouriteColors || []).map(h => h.toLowerCase());
+        if (favs.includes(v.toLowerCase())) { toast('That colour is already a favourite.'); return; }
+        d.favouriteColors = [...favs, v.toLowerCase()];
+        StudioConfig.replaceDraft(d); render(); toast(`${v.toLowerCase()} starred.`);
+        return;
+      }
+
+      if (form.dataset.addColor) {
+        let v = String(fd.get('hex')).trim();
+        if (!v.startsWith('#')) v = '#' + v;
+        if (!/^#[0-9a-f]{6}$/i.test(v)) { toast('Enter a six-digit hex code, like #2f6b9a.', 'err'); return; }
+        const d = StudioConfig.getDraft();
+        const pal = d.palettes.find(x => x.id === form.dataset.addColor);
+        pal.colors.push({ hex: v.toLowerCase(), name: fd.get('name') || v.toLowerCase() });
+        StudioConfig.replaceDraft(d); render(); toast(`${v.toLowerCase()} added to ${pal.name}.`);
+        return;
+      }
+
+      if (form.id === 'tplForm') {
+        const d = StudioConfig.getDraft();
+        const base = d.templates.find(t => t.id === fd.get('basedOn'));
+        const users = fd.getAll('user');
+        const visibility = fd.get('visibility');
+        d.templates = [...d.templates, {
+          id: 'tpl-' + Math.random().toString(36).slice(2, 8),
+          name: fd.get('name'),
+          type: (PRODUCTS.find(p => p.id === fd.get('productId')) || {}).name || 'Template',
+          productId: fd.get('productId'),
+          source: 'admin', ownerUserId: null,
+          visibility: visibility === 'users' && !users.length ? 'all' : visibility,
+          sharedWith: users,
+          enabled: true, createdAt: new Date().toISOString(),
+          document: JSON.parse(JSON.stringify(base ? base.document : { sides: [] }))
+        }];
+        StudioConfig.replaceDraft(d); render();
+        toast(visibility === 'users' && users.length
+          ? `“${fd.get('name')}” created and shared with ${users.length} user${users.length > 1 ? 's' : ''}.`
+          : `“${fd.get('name')}” created for everyone.`);
+        return;
+      }
+
+      if (form.id === 'userForm') {
+        const d = StudioConfig.getDraft();
+        d.users = [...d.users, { id: 'u-' + Math.random().toString(36).slice(2, 7),
+          name: fd.get('name'), email: fd.get('email') || '', group: fd.get('group') }];
+        StudioConfig.replaceDraft(d); render(); toast(`${fd.get('name')} added.`);
+        return;
+      }
 
       if (form.id === 'paletteForm') {
         const colors = String(fd.get('colors')).split(',').map(s => s.trim()).filter(Boolean)
