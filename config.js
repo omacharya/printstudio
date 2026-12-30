@@ -275,16 +275,62 @@ const StudioConfig = (() => {
     return out;
   }
 
+  /* ---------------------------------------------------------------- backend
+     Reads stay synchronous because the whole UI depends on that. A backend
+     therefore hydrates an in-memory cache once, serves every read from it, and
+     persists writes in the background.
+
+       browser  → localStorage (standalone)
+       WordPress→ REST, via setBackend() from the plugin bootstrap
+     ------------------------------------------------------------------------ */
+  const cache = { [DRAFT_KEY]: null, [LIVE_KEY]: null };
+
+  const localBackend = {
+    name: 'local',
+    read(key) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : null;
+      } catch { return null; }
+    },
+    write(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+    },
+    hydrate() {
+      cache[DRAFT_KEY] = this.read(DRAFT_KEY);
+      cache[LIVE_KEY] = this.read(LIVE_KEY);
+      return Promise.resolve();
+    }
+  };
+
+  let backend = localBackend;
+
+  /** Swap the persistence layer. The plugin calls this before anything renders. */
+  function setBackend(impl) {
+    backend = Object.assign({ name: 'custom' }, impl);
+    return backend.hydrate ? backend.hydrate() : Promise.resolve();
+  }
+
+  const hydrate = () => backend.hydrate ? backend.hydrate() : Promise.resolve();
+
+  /** Seed the cache from whatever the backend gave us. */
+  function primeCache(draft, published) {
+    if (draft !== undefined) cache[DRAFT_KEY] = draft;
+    if (published !== undefined) cache[LIVE_KEY] = published;
+  }
+
   function readKey(key) {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw ? merge(DEFAULTS, JSON.parse(raw)) : null;
-    } catch { return null; }
+    if (cache[key] === null || cache[key] === undefined) {
+      const raw = backend.read ? backend.read(key) : null;
+      cache[key] = raw || null;
+    }
+    return cache[key] ? merge(DEFAULTS, cache[key]) : null;
   }
 
   function writeKey(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
-    catch { return false; }
+    cache[key] = value;
+    try { backend.write(key, value); } catch (e) { console.warn('persist failed', e); }
+    return true;
   }
 
   /** The working copy the admin edits. */
@@ -390,6 +436,10 @@ const StudioConfig = (() => {
   /* =======================================================================
      5. LIVE TRANSPORT
      ======================================================================= */
+
+  /* things the studio asks us to re-run whenever configuration is applied */
+  const rebuilders = [];
+  const registerRebuild = fn => { if (typeof fn === 'function') rebuilders.push(fn); };
 
   let channel = null;
   try { channel = new BroadcastChannel(CHANNEL); } catch { channel = null; }
@@ -565,10 +615,10 @@ const StudioConfig = (() => {
     /* margins feed the product spec used by the canvas */
     window.STUDIO_MARGINS = { safe: cfg.general.safeMarginIn, bleed: cfg.general.cutMarginIn };
 
-    /* rebuild the parts of the studio that read the above */
-    ['buildClipart', 'buildBackground', 'buildTextPane', 'buildLayers', 'buildCtxBar']
-      .forEach(fn => { if (typeof window[fn] === 'function') { try { window[fn](); } catch {} } });
-    if (typeof render === 'function') { try { render(); } catch {} }
+    /* rebuild the parts of the studio that read the above. A registry rather
+       than window[name] lookups, so the code works both as separate script
+       tags and bundled inside a single closure (as the WordPress plugin does). */
+    rebuilders.forEach(fn => { try { fn(); } catch (e) { console.warn('rebuild', e); } });
 
     window.__STUDIO_CONFIG = cfg;
     document.dispatchEvent(new CustomEvent('studioconfig', { detail: cfg }));
@@ -579,7 +629,8 @@ const StudioConfig = (() => {
     DEFAULTS, SETTINGS, LABEL_CATALOGUE, THEMES,
     getDraft, getPublished, saveDraft, replaceDraft, saveProduct, clearProduct,
     discardDraft, isDirty, resolve, resolveDraft, resolvePublished,
-    validate, publish, subscribe, broadcast, apply, labelFor, merge,
+    validate, publish, subscribe, broadcast, apply, labelFor, merge, registerRebuild,
+    setBackend, hydrate, primeCache, get backendName() { return backend.name; },
     canSee, templatesFor, toEngineTemplate, seedTemplates,
     KEYS: { DRAFT_KEY, LIVE_KEY }
   };

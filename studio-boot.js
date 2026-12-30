@@ -31,19 +31,6 @@
     });
   }
 
-  /* ------------------------------------------------------------ zoom range */
-  let zoomPatched = false;
-  function patchZoom(cfg) {
-    if (zoomPatched || typeof window.setZoom !== 'function') return;
-    const original = window.setZoom;
-    window.setZoom = function (z, fit) {
-      const L = window.STUDIO_LIMITS || {};
-      const min = L.zoomMin || 0.02, max = L.zoomMax || 6;
-      return original.call(this, Math.max(min, Math.min(max, z)), fit);
-    };
-    zoomPatched = true;
-  }
-
   /* --------------------------------------------- default toggles on opening */
   let firstApply = true;
   function applyDefaults(cfg) {
@@ -66,7 +53,6 @@
   function applyAll(reason) {
     const cfg = current();
     applyMargins(cfg);
-    patchZoom(cfg);
     StudioConfig.apply(cfg);
     applyDefaults(cfg);
     if (typeof buildTemplates === 'function') { try { buildTemplates(); } catch {} }
@@ -188,7 +174,7 @@
         try { window.opener.postMessage({ __printstudioTemplateSaved: true }, '*'); } catch {}
         window.close();
       }
-      location.href = 'admin.html#templates';
+      location.href = (window.NBPS_ADMIN_URL || 'admin.html') + '#templates';
     };
 
     document.querySelector('#authorCancel').onclick = () => {

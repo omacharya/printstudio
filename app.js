@@ -73,12 +73,15 @@ function fitZoom() {
   const pad = 70;
   const aw = stageEl.clientWidth - pad, ah = stageEl.clientHeight - pad;
   const d = State.doc;
-  return clamp(Math.min(aw / d.canvasW, ah / d.canvasH), 0.02, 6);
+  const lim = window.STUDIO_LIMITS || {};
+  return clamp(Math.min(aw / d.canvasW, ah / d.canvasH),
+               lim.zoomMin || 0.02, lim.zoomMax || 6);
 }
 
 function setZoom(z, fit = false) {
+  const lim = window.STUDIO_LIMITS || {};
   State.fit = fit;
-  State.zoom = clamp(z, 0.02, 6);
+  State.zoom = clamp(z, lim.zoomMin || 0.02, lim.zoomMax || 6);
   $('#zoomVal').textContent = Math.round(State.zoom * 100) + '%';
   render();
 }

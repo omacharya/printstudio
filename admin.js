@@ -7,6 +7,15 @@
 
 (() => {
   const $  = (s, r = document) => r.querySelector(s);
+
+  /* Standalone the studio is the file next door; inside WordPress it is a page
+     with the [print_studio] shortcode, whose URL the boot data hands us. */
+  const studioUrl = (query = '') => {
+    const base = window.NBPS_STUDIO_URL || 'index.html';
+    if (!query) return base;
+    return base + (base.indexOf('?') > -1 ? '&' : '?') + query;
+  };
+
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = v => String(v ?? '').replace(/[&<>'"]/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
@@ -119,7 +128,8 @@
               c.activePaletteId === p.id ? ' · currently applied' : ''}</p></div>
             <div style="display:flex;gap:6px">
               <button class="btn-sm ${c.activePaletteId === p.id ? '' : 'solid'}"
-                data-palette="${c.activePaletteId === p.id ? '' : p.id}">
+                data-palette="${p.id}"
+                data-applied="${c.activePaletteId === p.id ? '1' : ''}">
                 ${c.activePaletteId === p.id ? 'Stop restricting' : 'Apply to studio'}</button>
               ${p.id.startsWith('pal-') && !['pal-brand','pal-mono'].includes(p.id)
                 ? `<button class="btn-sm danger" data-palette-delete="${p.id}">Delete</button>` : ''}
@@ -843,8 +853,11 @@
         toast(`Theme set to ${t.dataset.theme}.`); return; }
 
       if (t.dataset.palette !== undefined) {
-        set({ activePaletteId: t.dataset.palette || null }); render();
-        toast(t.dataset.palette ? 'Palette applied — customers now see only these colours.'
+        /* the button names its palette either way; whether it is already the
+           applied one decides between applying and clearing the restriction */
+        const wanted = t.dataset.applied ? null : t.dataset.palette;
+        set({ activePaletteId: wanted }); render();
+        toast(wanted ? 'Palette applied — customers now see only these colours.'
                                 : 'Colour restriction removed.'); return;
       }
 
@@ -903,14 +916,14 @@
 
       /* ---- create: choose a product, then design it in the studio ---- */
       if (t.dataset.newTemplate) {
-        const url = `index.html?author=1&product=${encodeURIComponent(t.dataset.newTemplate)}`;
+        const url = studioUrl(`author=1&product=${encodeURIComponent(t.dataset.newTemplate)}`);
         window.open(url, 'printstudio-author');
         toast('The studio has opened. Design it, then press Save as template.');
         return;
       }
 
       if (t.dataset.tplEdit) {
-        window.open(`index.html?author=1&tpl=${encodeURIComponent(t.dataset.tplEdit)}`, 'printstudio-author');
+        window.open(studioUrl(`author=1&tpl=${encodeURIComponent(t.dataset.tplEdit)}`), 'printstudio-author');
         toast('Opened for editing. Save when you are done.');
         return;
       }
@@ -1134,7 +1147,10 @@
       render(); toast('Settings reset to defaults.');
     };
 
-    $('#btnOpenStudio').onclick = () => window.open('index.html', 'printstudio');
+    $('#btnOpenStudio').onclick = () => window.open(studioUrl(), 'printstudio');
+
+    const frame = $('#previewFrame');
+    if (frame && !frame.getAttribute('src')) frame.setAttribute('src', studioUrl('preview=1'));
 
     $('#btnTogglePreview').onclick = e => {
       const hidden = document.body.classList.toggle('preview-hidden');
